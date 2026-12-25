@@ -1,200 +1,329 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Textured VR Room with Window & Gamepad</title>
-    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-      }
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A-Frame Wireframe Head Model</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0b0f17;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      color: #d8e6ff;
+      background: rgba(12, 18, 30, 0.75);
+      border: 1px solid rgba(110, 180, 255, 0.3);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      pointer-events: auto;
+    }
+    #hud button {
+      margin-top: 8px;
+      background: #1a2c47;
+      color: #e6f0ff;
+      border: 1px solid #4ea1ff;
+      border-radius: 5px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    #hud button:hover {
+      background: #243d63;
+    }
+  </style>
+  <script>
+    AFRAME.registerComponent('wireframe-head-bust', {
+      schema: {
+        color: { type: 'color', default: '#38bdf8' },
+        accentColor: { type: 'color', default: '#93c5fd' },
+        spinSpeed: { type: 'number', default: 12 } // degrees per second
+      },
 
-      #dpad {
-        position: fixed;
-        left: 24px;
-        bottom: 24px;
-        z-index: 9999;
-        display: grid;
-        grid-template-columns: 64px 64px 64px;
-        grid-template-rows: 64px 64px 64px;
-        gap: 8px;
-      }
+      init: function () {
+        this.spinning = true;
+        this.root = new THREE.Group();
+        this.el.object3D.add(this.root);
 
-      .pad-btn {
-        background: rgba(20, 20, 30, 0.68);
-        color: #ffffff;
-        border: 2px solid rgba(255, 255, 255, 0.35);
-        border-radius: 14px;
-        font-family: sans-serif;
-        font-size: 13px;
-        font-weight: bold;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        touch-action: none;
-      }
+        this.buildSculptedHead();
+        this.buildGlasses();
+        this.buildNeckAndCollar();
+        this.buildLocsContour();
+      },
 
-      .pad-btn:active,
-      .pad-btn.active {
-        background: rgba(255, 255, 255, 0.35);
-        transform: scale(0.96);
-      }
+      // Deforms a high-resolution sphere into a head with brow, cheekbones, nose, jaw, and chin
+      buildSculptedHead: function () {
+        const geo = new THREE.SphereGeometry(0.42, 64, 48);
+        const pos = geo.attributes.position;
+        const v = new THREE.Vector3();
 
-      #btn-up    { grid-column: 2; grid-row: 1; }
-      #btn-left  { grid-column: 1; grid-row: 2; }
-      #btn-right { grid-column: 3; grid-row: 2; }
-      #btn-down  { grid-column: 2; grid-row: 3; }
-    </style>
-  </head>
-  <body>
-    <!-- Virtual Gamepad -->
-    <div id="dpad" aria-label="Virtual Gamepad">
-      <button id="btn-up" class="pad-btn" type="button">UP</button>
-      <button id="btn-left" class="pad-btn" type="button">LEFT</button>
-      <button id="btn-right" class="pad-btn" type="button">RIGHT</button>
-      <button id="btn-down" class="pad-btn" type="button">DOWN</button>
-    </div>
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i);
 
-    <a-scene vr-mode-ui="enabled: true" gamepad-mover="rigId: #rig; speed: 4.5;">
-      
-      <!-- Preload Textures -->
-      <a-assets>
-        <img id="floor-tex" src="https://cdn.aframe.io/a-painter/images/floor.jpg" crossorigin="anonymous">
-        <img id="wall-tex" src="https://cdn.aframe.io/360-image-gallery-boilerplate/img/cubes.jpg" crossorigin="anonymous">
-      </a-assets>
+          // Normalize vertical height roughly (-0.42 to +0.42)
+          const y = v.y;
+          const x = v.x;
+          const z = v.z;
 
-      <!-- Outdoor Sky Visible Through Window -->
-      <a-sky color="#87CEEB"></a-sky>
-      <a-entity light="type: ambient; intensity: 0.8"></a-entity>
-      <a-entity light="type: directional; intensity: 0.6" position="2 6 4"></a-entity>
+          // Slightly elongated vertical head & narrower lower jaw
+          let sx = x * 0.88;
+          let sy = y * 1.14;
+          let sz = z * 1.02;
 
-      <!-- Room: 8m wide, 4m high, 8m deep -->
-      <a-entity id="room">
-        <!-- Floor: Wood/Tile texture with 4x4 tiling and warm tint -->
-        <a-plane position="0 0 0" rotation="-90 0 0" width="8" height="8" 
-                 material="src: #floor-tex; repeat: 4 4; color: #D97706"></a-plane>
+          // Taper lower face toward chin (y < -0.05)
+          if (y < -0.04) {
+            const lowerT = Math.min(1, (-0.04 - y) / 0.38);
+            sx *= 1.0 - lowerT * 0.24;
+            sz *= 1.0 - lowerT * 0.14;
+            // Subtle chin projection forward (+z)
+            if (z > 0) {
+              const chinMask = Math.exp(-Math.pow((y + 0.31) / 0.08, 2)) *
+                               Math.exp(-Math.pow(x / 0.11, 2));
+              sz += chinMask * 0.045;
+            }
+          }
 
-        <!-- Ceiling: Textured pattern with purple tint -->
-        <a-plane position="0 4 0" rotation="90 0 0" width="8" height="8" 
-                 material="src: #wall-tex; repeat: 4 4; color: #A78BFA"></a-plane>
+          // Front facial relief (+z)
+          if (z > 0.05) {
+            const frontFactor = Math.min(1, (z - 0.05) / 0.37);
 
-        <!-- Back Wall: Red tint with texture -->
-        <a-plane position="0 2 4" rotation="0 180 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #EF4444"></a-plane>
+            // Brow ridge around y = 0.07
+            const brow = Math.exp(-Math.pow((y - 0.07) / 0.045, 2)) *
+                         Math.exp(-Math.pow(Math.abs(x) / 0.26, 2));
+            sz += brow * 0.032 * frontFactor;
 
-        <!-- Left Wall: Green tint with texture -->
-        <a-plane position="-4 2 0" rotation="0 90 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #10B981"></a-plane>
+            // Cheekbones slightly lower and wider
+            const cheek = Math.exp(-Math.pow((y + 0.04) / 0.06, 2)) *
+                          Math.exp(-Math.pow((Math.abs(x) - 0.16) / 0.09, 2));
+            sz += cheek * 0.025 * frontFactor;
+            sx += cheek * 0.015 * Math.sign(x);
 
-        <!-- Right Wall: Blue tint with texture -->
-        <a-plane position="4 2 0" rotation="0 -90 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #3B82F6"></a-plane>
+            // Nose bridge & tip along centerline (x ~ 0, y between -0.09 and +0.06)
+            const noseBridge = Math.exp(-Math.pow(x / 0.042, 2)) *
+                               Math.exp(-Math.pow((y + 0.01) / 0.08, 2));
+            const noseTip = Math.exp(-Math.pow(x / 0.055, 2)) *
+                            Math.exp(-Math.pow((y + 0.085) / 0.035, 2));
+            sz += (noseBridge * 0.055 + noseTip * 0.05) * frontFactor;
 
-        <!-- Front Wall with Window Cutout: Teal tint with texture -->
-        <a-plane position="0 0.6 -4" rotation="0 0 0" width="8" height="1.2" 
-                 material="src: #wall-tex; repeat: 4 0.6; color: #14B8A6"></a-plane>
-        <a-plane position="0 3.4 -4" rotation="0 0 0" width="8" height="1.2" 
-                 material="src: #wall-tex; repeat: 4 0.6; color: #14B8A6"></a-plane>
-        <a-plane position="-2.6 2 -4" rotation="0 0 0" width="2.8" height="1.6" 
-                 material="src: #wall-tex; repeat: 1.4 0.8; color: #14B8A6"></a-plane>
-        <a-plane position="2.6 2 -4" rotation="0 0 0" width="2.8" height="1.6" 
-                 material="src: #wall-tex; repeat: 1.4 0.8; color: #14B8A6"></a-plane>
+            // Subtle eye socket depression under brow
+            const eyeSocket = Math.exp(-Math.pow((y - 0.02) / 0.035, 2)) *
+                              Math.exp(-Math.pow((Math.abs(x) - 0.125) / 0.055, 2));
+            sz -= eyeSocket * 0.022 * frontFactor;
+          }
 
-        <!-- Window Frame -->
-        <a-box position="0 2.83 -3.98" width="2.52" height="0.08" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="0 1.17 -3.98" width="2.52" height="0.08" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="-1.22 2 -3.98" width="0.08" height="1.6" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="1.22 2 -3.98" width="0.08" height="1.6" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="0 2 -3.98" width="0.05" height="1.58" depth="0.04" color="#FFFFFF"></a-box>
-      </a-entity>
+          // Flatten back of head slightly (-z) for natural cranium balance
+          if (z < -0.15) {
+            sz += (-0.15 - z) * 0.12;
+          }
 
-      <!-- Camera Rig with Gamepad Movement + Gyroscope -->
-      <a-entity id="rig" position="0 0 1.5">
-        <a-camera look-controls="enabled: true" wasd-controls="enabled: false" position="0 1.6 0"></a-camera>
-      </a-entity>
-    </a-scene>
+          pos.setXYZ(i, sx, sy, sz);
+        }
 
-    <script>
-      const moveState = { forward: false, backward: false, left: false, right: false };
-
-      function bindPadButton(id, dir) {
-        const el = document.getElementById(id);
-        const setActive = (active) => {
-          moveState[dir] = active;
-          el.classList.toggle('active', active);
-        };
-
-        el.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          el.setPointerCapture(e.pointerId);
-          setActive(true);
+        geo.computeVertexNormals();
+        const wireGeo = new THREE.WireframeGeometry(geo);
+        const wireMat = new THREE.LineBasicMaterial({
+          color: new THREE.Color(this.data.color),
+          transparent: true,
+          opacity: 0.85
         });
 
-        const release = (e) => {
-          e.preventDefault();
-          setActive(false);
+        const headLines = new THREE.LineSegments(wireGeo, wireMat);
+        headLines.position.set(0, 1.55, 0);
+        this.root.add(headLines);
+      },
+
+      // Rectangular rimless-style glasses frame & temple arms
+      buildGlasses: function () {
+        const mat = new THREE.LineBasicMaterial({
+          color: new THREE.Color(this.data.accentColor),
+          transparent: true,
+          opacity: 0.95
+        });
+
+        const lensW = 0.135;
+        const lensH = 0.072;
+        const eyeY = 1.575;
+        const eyeZ = 0.395;
+
+        [-1, 1].forEach((side) => {
+          const cx = side * 0.125;
+          const pts = [
+            new THREE.Vector3(cx - lensW / 2, eyeY + lensH / 2, eyeZ),
+            new THREE.Vector3(cx + lensW / 2, eyeY + lensH / 2, eyeZ),
+            new THREE.Vector3(cx + lensW / 2, eyeY - lensH / 2, eyeZ - 0.008),
+            new THREE.Vector3(cx - lensW / 2, eyeY - lensH / 2, eyeZ - 0.008),
+            new THREE.Vector3(cx - lensW / 2, eyeY + lensH / 2, eyeZ)
+          ];
+          const lensGeo = new THREE.BufferGeometry().setFromPoints(pts);
+          this.root.add(new THREE.Line(lensGeo, mat));
+
+          // Temple arm back toward ear
+          const armPts = [
+            new THREE.Vector3(cx + side * (lensW / 2), eyeY + 0.015, eyeZ),
+            new THREE.Vector3(side * 0.355, eyeY + 0.01, 0.04),
+            new THREE.Vector3(side * 0.365, eyeY - 0.025, -0.05)
+          ];
+          const armGeo = new THREE.BufferGeometry().setFromPoints(armPts);
+          this.root.add(new THREE.Line(armGeo, mat));
+        });
+
+        // Nose bridge bar
+        const bridgeGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-0.057, eyeY + 0.015, eyeZ + 0.005),
+          new THREE.Vector3(0, eyeY + 0.008, eyeZ + 0.015),
+          new THREE.Vector3(0.057, eyeY + 0.015, eyeZ + 0.005)
+        ]);
+        this.root.add(new THREE.Line(bridgeGeo, mat));
+      },
+
+      // Neck cylinder and high-collar / shoulder bust base
+      buildNeckAndCollar: function () {
+        const wireMat = new THREE.LineBasicMaterial({
+          color: new THREE.Color(this.data.color),
+          transparent: true,
+          opacity: 0.65
+        });
+
+        const neckGeo = new THREE.CylinderGeometry(0.165, 0.19, 0.34, 28, 8, true);
+        const neckWire = new THREE.LineSegments(new THREE.WireframeGeometry(neckGeo), wireMat);
+        neckWire.position.set(0, 1.04, -0.01);
+        this.root.add(neckWire);
+
+        // High collar / jacket upper bust contour
+        const collarGeo = new THREE.CylinderGeometry(0.24, 0.46, 0.28, 32, 5, true);
+        const collarWire = new THREE.LineSegments(new THREE.WireframeGeometry(collarGeo), wireMat);
+        collarWire.position.set(0, 0.76, -0.01);
+        this.root.add(collarWire);
+      },
+
+      // Subtle wireframe strands suggesting locs around crown and sides
+      buildLocsContour: function () {
+        const strandMat = new THREE.LineBasicMaterial({
+          color: new THREE.Color(this.data.accentColor),
+          transparent: true,
+          opacity: 0.5
+        });
+
+        const count = 26;
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2;
+          // Concentrate along upper/back/side crown
+          const startX = Math.cos(angle) * 0.34;
+          const startZ = Math.sin(angle) * 0.38;
+          if (startZ > 0.28) continue; // Keep forehead clearer
+
+          const pts = [];
+          for (let s = 0; s <= 6; s++) {
+            const t = s / 6;
+            const px = startX * (1 + t * 0.14) + Math.sin(angle * 3 + t * 2) * 0.015;
+            const py = 1.88 - t * 0.36;
+            const pz = startZ * (1 + t * 0.12) - t * 0.04;
+            pts.push(new THREE.Vector3(px, py, pz));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          this.root.add(new THREE.Line(geo, strandMat));
+        }
+      },
+
+      toggleSpin: function () {
+        this.spinning = !this.spinning;
+      },
+
+      tick: function (time, delta) {
+        if (!this.spinning || !delta) return;
+        const rad = THREE.MathUtils.degToRad((this.data.spinSpeed * delta) / 1000);
+        this.root.rotation.y += rad;
+      }
+    });
+
+    // Simple drag-to-orbit camera rig helper
+    AFRAME.registerComponent('drag-orbit', {
+      init: function () {
+        this.isDragging = false;
+        this.prevX = 0;
+        this.prevY = 0;
+        this.yaw = 0;
+        this.pitch = 0;
+
+        const onDown = (e) => {
+          this.isDragging = true;
+          const pt = e.touches ? e.touches[0] : e;
+          this.prevX = pt.clientX;
+          this.prevY = pt.clientY;
         };
 
-        el.addEventListener('pointerup', release);
-        el.addEventListener('pointercancel', release);
-        el.addEventListener('lostpointercapture', () => setActive(false));
+        const onMove = (e) => {
+          if (!this.isDragging) return;
+          const pt = e.touches ? e.touches[0] : e;
+          const dx = pt.clientX - this.prevX;
+          const dy = pt.clientY - this.prevY;
+          this.prevX = pt.clientX;
+          this.prevY = pt.clientY;
+
+          this.yaw -= dx * 0.006;
+          this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.005, -0.7, 0.7);
+
+          this.el.object3D.rotation.y = this.yaw;
+          this.el.object3D.rotation.x = this.pitch;
+        };
+
+        const onUp = () => {
+          this.isDragging = false;
+        };
+
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        window.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('touchmove', onMove, { passive: true });
+        window.addEventListener('touchend', onUp);
       }
+    });
 
-      bindPadButton('btn-up', 'forward');
-      bindPadButton('btn-down', 'backward');
-      bindPadButton('btn-left', 'left');
-      bindPadButton('btn-right', 'right');
-
-      AFRAME.registerComponent('gamepad-mover', {
-        schema: {
-          rigId: { type: 'string', default: '#rig' },
-          speed: { type: 'number', default: 4.5 },
-          roomLimit: { type: 'number', default: 3.4 }
-        },
-        init: function () {
-          this.rigEl = document.querySelector(this.data.rigId);
-          this.forwardVec = new THREE.Vector3();
-          this.rightVec = new THREE.Vector3();
-          this.moveVec = new THREE.Vector3();
-        },
-        tick: function (time, timeDelta) {
-          if (!this.rigEl) return;
-          const inputForward = (moveState.forward ? 1 : 0) - (moveState.backward ? 1 : 0);
-          const inputRight = (moveState.right ? 1 : 0) - (moveState.left ? 1 : 0);
-          if (inputForward === 0 && inputRight === 0) return;
-
-          const dt = Math.min(timeDelta / 1000, 0.05);
-          const camObj = this.el.camera;
-          if (!camObj) return;
-
-          camObj.getWorldDirection(this.forwardVec);
-          this.forwardVec.y = 0;
-          if (this.forwardVec.lengthSq() > 0.0001) this.forwardVec.normalize();
-
-          this.rightVec.crossVectors(this.forwardVec, this.rigEl.object3D.up).normalize();
-
-          this.moveVec
-            .set(0, 0, 0)
-            .addScaledVector(this.forwardVec, inputForward)
-            .addScaledVector(this.rightVec, inputRight);
-
-          if (this.moveVec.lengthSq() > 0.0001) {
-            this.moveVec.normalize().multiplyScalar(this.data.speed * dt);
-            const pos = this.rigEl.object3D.position;
-            pos.x = THREE.MathUtils.clamp(pos.x + this.moveVec.x, -this.data.roomLimit, this.data.roomLimit);
-            pos.z = THREE.MathUtils.clamp(pos.z + this.moveVec.z, -this.data.roomLimit, this.data.roomLimit);
-          }
+    window.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('toggle-spin');
+      const modelEl = document.getElementById('head-model');
+      btn.addEventListener('click', () => {
+        const comp = modelEl.components['wireframe-head-bust'];
+        if (comp) {
+          comp.toggleSpin();
+          btn.textContent = comp.spinning ? 'Pause Rotation' : 'Resume Rotation';
         }
       });
-    </script>
-  </body>
+    });
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div><strong>A-Frame Wireframe Head</strong></div>
+    <div>Drag to orbit &bull; WASD / Arrow keys to move</div>
+    <button id="toggle-spin" type="button">Pause Rotation</button>
+  </div>
+
+  <a-scene renderer="antialias: true; alpha: false" background="color: #0b0f17">
+    <!-- Camera rig -->
+    <a-entity position="0 1.48 1.55" drag-orbit>
+      <a-camera look-controls="enabled: false" wasd-controls="acceleration: 4"></a-camera>
+    </a-entity>
+
+    <!-- Subtle reference grid floor -->
+    <a-entity
+      geometry="primitive: plane; width: 6; height: 6"
+      rotation="-90 0 0"
+      position="0 0.45 0"
+      material="color: #16324f; wireframe: true; opacity: 0.25; transparent: true">
+    </a-entity>
+
+    <!-- Procedural Wireframe Head & Bust -->
+    <a-entity id="head-model" wireframe-head-bust="color: #38bdf8; accentColor: #bae6fd; spinSpeed: 12"></a-entity>
+  </a-scene>
+</body>
 </html>
